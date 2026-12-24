@@ -1,0 +1,107 @@
+name: Publish to npm
+
+# Publishes both packages to npm when a version tag (v1.2.3) is pushed. npm trusts this repository and
+# this file's name through GitHub's OIDC token (https://docs.npmjs.com/trusted-publishers), so no npm
+# token is stored here and every version carries a provenance statement. Renaming this file breaks
+# publishing until each package's trusted publisher on npmjs.com is recreated.
+#
+# If a run fails, re-run it on the same tag: a package whose version is already on npm is skipped, so
+# a run that published web-core but not react finishes the job.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: read
+
+jobs:
+  # Dependencies run their code only in this job, which can't get an npm credential.
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false # never build a release from a cache
+
+      - name: Check that the tag matches the source
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          for pkg in web-core react; do
+            PACKAGE=$(jq -r .version "packages/$pkg/package.json")
+            if [ "$PACKAGE" != "$VERSION" ]; then
+              echo "::error::Tag ${GITHUB_REF_NAME} doesn't match packages/${pkg}/package.json version ${PACKAGE}."
+              exit 1
+            fi
+          done
+          if ! grep -qF "SDK_VERSION = \"${VERSION}\"" packages/web-core/src/version.ts; then
+            echo "::error::packages/web-core/src/version.ts doesn't report ${VERSION}."
+            exit 1
+          fi
+
+      # Corepack comes with Node 24 and runs the pnpm version named in package.json.
+      - name: Install, build, typecheck, test
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+          pnpm build
+          pnpm typecheck
+          pnpm test
+
+      # pnpm pack writes the real web-core version into react's package.json, in place of workspace:*.
+      - name: Pack
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          mkdir out
+          for pkg in web-core react; do
+            (cd "packages/$pkg" && pnpm pack --pack-destination "$GITHUB_WORKSPACE/out")
+          done
+          CORE=$(tar -xOzf "out/microsurveysai-react-${VERSION}.tgz" package/package.json \
+            | jq -r '.dependencies["@microsurveysai/web-core"]')
+          if [ "$CORE" != "$VERSION" ]; then
+            echo "::error::The react package depends on web-core ${CORE}, not ${VERSION}."
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages
+          path: out/*.tgz
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest # trusted publishing needs a GitHub-hosted runner
+    permissions:
+      id-token: write # for the npm OIDC token
+    steps:
+      # Trusted publishing needs Node 22.14+ and npm 11.5.1+; Node 24 comes with both.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: out
+
+      # web-core first: react depends on it.
+      - name: Publish
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME#v}"
+          for pkg in web-core react; do
+            if [ -n "$(npm view "@microsurveysai/${pkg}@${VERSION}" version 2>/dev/null || true)" ]; then
+              echo "::notice::@microsurveysai/${pkg} ${VERSION} is already on npm."
+            else
+              npm publish "./out/microsurveysai-${pkg}-${VERSION}.tgz" --access public
+            fi
+          done
