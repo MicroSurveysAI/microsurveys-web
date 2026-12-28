@@ -8,12 +8,17 @@
 //
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { thanksDurationMs, thanksMessage } from "@microsurveysai/web-core";
-import type { AnswerValue, Survey, SurveyAnswer, SurveyResult } from "@microsurveysai/web-core";
+import { surveyLabels, thanksDurationMs, thanksMessage } from "@microsurveysai/web-core";
+import type { AnswerValue, Survey, SurveyAnswer, SurveyLabels, SurveyResult } from "@microsurveysai/web-core";
 import { QuestionInput, isAnswered } from "./questions";
 
 export interface SurveyCardProps {
+  /** The survey to show, already in the user's language (`LocalizedSurvey.survey`). */
   survey: Survey;
+  /** The card's words and direction (`LocalizedSurvey.labels`). Default English, in the page's direction. */
+  labels?: SurveyLabels;
+  /** The language the survey text is in (`LocalizedSurvey.language`), for the card's `lang`. */
+  language?: string | null;
   /** Called exactly once when the card closes (completed, partial, or dismissed). */
   onClose: (result: SurveyResult) => void;
   /** Whether the card is a modal dialog over a dimmed page (default) or floats beside the page. */
@@ -22,7 +27,10 @@ export interface SurveyCardProps {
   onMinimize?: () => void;
 }
 
-export function SurveyCard({ survey, onClose, modal = true, onMinimize }: SurveyCardProps) {
+// No language known: English words, and no direction of its own (the card follows the page's).
+const DEFAULT_LABELS = surveyLabels(null);
+
+export function SurveyCard({ survey, labels = DEFAULT_LABELS, language, onClose, modal = true, onMinimize }: SurveyCardProps) {
   const questions = useMemo(() => [...survey.questions].sort((a, b) => a.order - b.order), [survey]);
   const dismissible = survey.dismissible !== false;
 
@@ -73,7 +81,7 @@ export function SurveyCard({ survey, onClose, modal = true, onMinimize }: Survey
 
   function finish() {
     thanksResult.current = { answers: collected(), completed: true, dismissed: false };
-    thanksRemaining.current = thanksDurationMs(survey.successMessage, survey.successPace);
+    thanksRemaining.current = thanksDurationMs(survey.successMessage, survey.successPace, labels.text("thanks"));
     setDone(true);
     startThanksTimer();
   }
@@ -107,6 +115,8 @@ export function SurveyCard({ survey, onClose, modal = true, onMinimize }: Survey
     return (
       <div
         className="ms-card ms-thanks"
+        dir={labels.dir ?? undefined}
+        lang={language ?? undefined}
         role="dialog"
         aria-live="polite"
         onClick={closeThanks}
@@ -115,7 +125,7 @@ export function SurveyCard({ survey, onClose, modal = true, onMinimize }: Survey
       >
         <div className="ms-success">
           <span className="ms-success-check">✓</span>
-          <span className="ms-success-text">{thanksMessage(survey.successMessage)}</span>
+          <span className="ms-success-text">{thanksMessage(survey.successMessage, labels.text("thanks"))}</span>
         </div>
       </div>
     );
@@ -124,6 +134,11 @@ export function SurveyCard({ survey, onClose, modal = true, onMinimize }: Survey
   return (
     <div
       className={onMinimize ? "ms-card ms-has-min" : "ms-card"}
+      // Right to left for Arabic and Hebrew, and forced left to right for other known languages: an
+      // English survey on a right-to-left page keeps its layout. Language unknown: no dir, so the
+      // card follows the page's direction.
+      dir={labels.dir ?? undefined}
+      lang={language ?? undefined}
       role="dialog"
       aria-modal={modal ? "true" : "false"}
       aria-label={survey.name}
@@ -133,7 +148,7 @@ export function SurveyCard({ survey, onClose, modal = true, onMinimize }: Survey
         <button
           type="button"
           className={dismissible ? "ms-close ms-minimize" : "ms-close"}
-          aria-label="Minimize"
+          aria-label={labels.text("minimize")}
           onClick={onMinimize}
         >
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
@@ -142,20 +157,18 @@ export function SurveyCard({ survey, onClose, modal = true, onMinimize }: Survey
         </button>
       )}
       {dismissible && (
-        <button type="button" className="ms-close" aria-label="Close" onClick={dismiss}>
+        <button type="button" className="ms-close" aria-label={labels.text("close")} onClick={dismiss}>
           ✕
         </button>
       )}
       {questions.length > 1 && (
-        <p className="ms-progress">
-          {step + 1} of {questions.length}
-        </p>
+        <p className="ms-progress">{labels.text("progress", { current: step + 1, total: questions.length })}</p>
       )}
       <h2 className="ms-prompt">{question.prompt}</h2>
-      <QuestionInput question={question} value={current} onChange={setAnswer} />
+      <QuestionInput question={question} value={current} onChange={setAnswer} labels={labels} />
       <div className="ms-footer">
         <button type="button" className="ms-btn" disabled={!canAdvance} onClick={advance}>
-          {isLast ? "Submit" : "Next"}
+          {isLast ? labels.text("submit") : labels.text("next")}
         </button>
       </div>
     </div>

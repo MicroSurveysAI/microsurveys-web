@@ -18,13 +18,22 @@ import { createClient } from "@microsurveysai/web-core";
 const client = createClient({ apiKey: "ms_live_…" });
 client.start();
 
-client.onPresent(({ survey, shown, close }) => {
-  // render `survey`, call shown() once it's on screen (sends the impression),
+client.onPresent(({ localized, shown, close }) => {
+  // render `localized.survey` (in the visitor's language) with `localized.labels` (the card's own
+  // words and its `dir`), call shown() once it's on screen (sends the impression),
   // then close({ answers, completed, dismissed }) when it goes away
 });
 
 client.track("checkout_completed", { plan: "pro" });
 ```
+
+Surveys with translations show in the visitor's language: the browser's languages
+(`navigator.languages`), or the one your app sets with `client.setLocale("pt-BR")` (`null` goes back
+to the browser's). `localized.labels.text("submit")` and friends give the card's built-in words in
+the language the survey is shown in (21 languages, English otherwise), and `localized.labels.dir`
+is `"rtl"` for Arabic and Hebrew, `"ltr"` for other languages, and `null` when the survey's language
+isn't known (no direction set: the card follows the page's). Answers carry the same values in every language. The language
+shown is reported with the impression and the response.
 
 Impressions and responses go through a persisted queue: anything sent while offline is retried
 every few seconds (backing off to 30 s), when the tab comes back to the foreground, and when the

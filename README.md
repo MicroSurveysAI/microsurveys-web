@@ -59,6 +59,25 @@ the dashboard). The SDK picks them up for the signed-in user when the page opens
 comes back into view, and every few minutes while it's open, so call `identify(userId)` with the
 same user id your backend sends to Amplitude.
 
+## Languages
+
+A survey shows in the visitor's language when you've added that language to it in the dashboard;
+otherwise it shows as written. The SDK picks the language from the browser's language list
+(`navigator.languages`): a visitor whose browser prefers `pt-PT` gets a `pt-BR` translation when
+there's no `pt-PT`. Only the text changes: answers carry the same values in every language. The
+buttons and screen-reader labels ("Submit", "Next", "1 of 3", the default thank-you) follow the
+language the survey is shown in, in 21 languages, and Arabic and Hebrew lay the card out right to
+left. Where the card sits on the page doesn't change with the language.
+
+If your app has its own language setting, tell the SDK:
+
+```tsx
+const { setLocale } = useMicroSurveys();
+setLocale("pt-BR"); // null goes back to the browser's languages
+```
+
+The page's `<html lang>` is reported with responses as the app's language, so set it if you can.
+
 ## Development
 
 ```bash

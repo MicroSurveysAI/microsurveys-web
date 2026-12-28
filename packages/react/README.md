@@ -36,6 +36,17 @@ import { MicroSurvey } from "@microsurveysai/react";
 <MicroSurvey surveyId="svy_abc" onComplete={(result) => console.log(result)} />;
 ```
 
+## Languages
+
+Surveys you've added languages to in the dashboard show in the visitor's language (from the
+browser's list), with buttons and screen-reader labels to match, right to left for Arabic and
+Hebrew. If your app has its own language setting:
+
+```tsx
+const { setLocale } = useMicroSurveys();
+setLocale("pt-BR"); // null goes back to the browser's languages
+```
+
 ## Props
 
 `MicroSurveysProvider`:

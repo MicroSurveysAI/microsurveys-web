@@ -58,9 +58,12 @@ export function MicroSurvey({ surveyId, onComplete }: MicroSurveyProps) {
     onComplete?.(result);
   }
 
+  // The survey in the language picked for this showing (resolved once by the client).
+  const localized = showing.current!.localized;
+
   return (
     <div className="ms-root ms-inline" style={vars}>
-      <SurveyCard survey={survey} onClose={close} />
+      <SurveyCard survey={localized.survey} labels={localized.labels} language={localized.language} onClose={close} />
     </div>
   );
 }

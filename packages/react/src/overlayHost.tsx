@@ -123,8 +123,10 @@ export function OverlayHost({ client }: { client: MicroSurveysClient | null }) {
   const theme = client.getTheme();
   const { vars, googleFont } = resolveTheme(theme);
   ensureGoogleFont(googleFont);
-  const dismissible = active.survey.dismissible !== false;
-  const firstPrompt = [...active.survey.questions].sort((a, b) => a.order - b.order)[0]?.prompt ?? active.survey.name;
+  // The survey in the language picked for this showing (resolved once by the client).
+  const { survey, labels, language } = active.localized;
+  const dismissible = survey.dismissible !== false;
+  const firstPrompt = [...survey.questions].sort((a, b) => a.order - b.order)[0]?.prompt ?? survey.name;
 
   function close(result: SurveyResult) {
     active!.close(result);
@@ -173,7 +175,14 @@ export function OverlayHost({ client }: { client: MicroSurveysClient | null }) {
 
   // The card stays mounted while minimized (hidden), so answers survive minimize → open.
   const card = (
-    <SurveyCard survey={active.survey} onClose={close} modal={modal} onMinimize={launcher ? minimize : undefined} />
+    <SurveyCard
+      survey={survey}
+      labels={labels}
+      language={language}
+      onClose={close}
+      modal={modal}
+      onMinimize={launcher ? minimize : undefined}
+    />
   );
 
   return createPortal(
@@ -194,13 +203,21 @@ export function OverlayHost({ client }: { client: MicroSurveysClient | null }) {
       )}
       {showLauncher && (
         // Modal placements dock their launcher bottom-center; corners keep their corner.
-        <div ref={launcherWrapRef} className={`ms-launcher-wrap ms-at-${modal ? "bottom" : placement}`}>
+        // When the survey sets a direction, the wrap stays left to right: the close button's side
+        // follows the placement, not the language. Language unknown: no dir, as for the card.
+        <div
+          ref={launcherWrapRef}
+          className={`ms-launcher-wrap ms-at-${modal ? "bottom" : placement}`}
+          dir={labels.dir ? "ltr" : undefined}
+        >
           <button
             ref={launcherRef}
             type="button"
             className="ms-launcher"
+            dir={labels.dir ?? undefined}
+            lang={language ?? undefined}
             onClick={open}
-            aria-label={`Open survey: ${firstPrompt}`}
+            aria-label={labels.text("openSurvey", { prompt: firstPrompt })}
             aria-haspopup="dialog"
           >
             <svg className="ms-launcher-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
@@ -212,7 +229,7 @@ export function OverlayHost({ client }: { client: MicroSurveysClient | null }) {
             <span className="ms-launcher-label">{firstPrompt}</span>
           </button>
           {dismissible && (
-            <button type="button" className="ms-launcher-close" aria-label="Dismiss survey" onClick={dismiss}>
+            <button type="button" className="ms-launcher-close" aria-label={labels.text("close")} onClick={dismiss}>
               ✕
             </button>
           )}

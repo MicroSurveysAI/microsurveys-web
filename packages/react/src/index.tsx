@@ -19,4 +19,4 @@ export { MicroSurvey } from "./MicroSurvey";
 export type { MicroSurveyProps } from "./MicroSurvey";
 
 // Re-export the common wire types so consumers don't need a second import.
-export type { Survey, Question, SurveyResult, SurveyAnswer, AnswerValue, ProjectTheme } from "@microsurveysai/web-core";
+export type { Survey, Question, SurveyResult, SurveyAnswer, AnswerValue, ProjectTheme, LocalizedSurvey, SurveyLabels } from "@microsurveysai/web-core";

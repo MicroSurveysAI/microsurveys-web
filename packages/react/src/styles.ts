@@ -56,7 +56,9 @@ const CSS = `
 .ms-float.ms-at-top-left { left: 20px; top: 20px; }
 .ms-float.ms-at-top-right .ms-card, .ms-float.ms-at-top-left .ms-card { animation-name: ms-drop; }
 
-/* Launcher: the minimized survey, a pill in the accent color. */
+/* Launcher: the minimized survey, a pill in the accent color. Its place on the page is a host
+   setting, so when the survey sets a direction the wrap is laid out left to right (dir="ltr"); only
+   the pill's own text and icon follow the survey's language. */
 .ms-launcher-wrap {
   position: fixed; z-index: 2147483000;
   display: flex; align-items: center; gap: 8px;
@@ -229,6 +231,16 @@ const CSS = `
 }
 .ms-textarea:focus { outline: none; border-color: var(--ms-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ms-accent) 20%, transparent); }
 .ms-counter { margin-top: 6px; font-size: calc(12px * var(--ms-text-scale)); color: var(--ms-secondary-text); text-align: right; }
+
+/* ── Right to left ───────────────────────────────────────── */
+/* An Arabic or Hebrew survey (dir="rtl" on the card) mirrors the sides set above. A card with no dir
+   (language unknown) keeps them as they are, whatever the page's direction. */
+.ms-card[dir="rtl"] .ms-prompt { padding-right: 0; padding-left: 28px; }
+.ms-card[dir="rtl"].ms-has-min .ms-prompt { padding-left: 60px; }
+.ms-card[dir="rtl"] .ms-close { right: auto; left: 14px; }
+.ms-card[dir="rtl"] .ms-close.ms-minimize { left: 46px; }
+.ms-card[dir="rtl"] .ms-choice { text-align: right; }
+.ms-card[dir="rtl"] .ms-counter { text-align: left; }
 
 /* ── Footer / button ─────────────────────────────────────── */
 .ms-footer { margin-top: calc(var(--ms-spacing) * 1.25); }

@@ -19,6 +19,9 @@ import { debugKey, debugProperties } from "./debug";
 import type { Decision } from "./triggerEngine";
 import { SDK_VERSION } from "./version";
 import { endUserIdOf } from "./types";
+import { localizeSurvey } from "./localize";
+import type { LocalizedSurvey } from "./localize";
+import { normalizeLanguage } from "./locale";
 import type { DeviceContext, Identity, ProjectTheme, Survey, SurveyResult, Trigger } from "./types";
 
 /** Default API base. Override via `apiBaseURL` for self-hosted deployments. */
@@ -56,7 +59,12 @@ export interface CreateClientOptions {
  *  sends the impression), then `close` once when the UI goes away (completed,
  *  partial, or dismissed). Both are safe to call more than once. */
 export interface ActiveSurvey {
+  /** The survey as configured (source text). */
   survey: Survey;
+  /** The survey in the language picked for this user, with the card's words and direction to
+   *  match. Render `localized.survey`; it's resolved once for this showing, and the impression and
+   *  response report the same language. */
+  localized: LocalizedSurvey;
   /** The trigger that fired; null for an inline survey. */
   trigger: Trigger | null;
   /** The survey is on screen: queues its impression (`dismissed: false`). */
@@ -73,6 +81,10 @@ type ConfigListener = () => void;
 
 interface Presentation {
   survey: Survey;
+  /** The survey in the language picked from the user's languages when it was handed to the host. */
+  localized: LocalizedSurvey;
+  /** Where it was shown, read at the same moment, so what's shown and what's reported agree. */
+  context: DeviceContext;
   trigger: Trigger | null;
   identity: Identity;
   /** The impression's clientId, made when the survey is handed to the host. */
@@ -107,6 +119,8 @@ export class MicroSurveysClient {
   private readonly presentListeners = new Set<PresentListener>();
   private readonly configListeners = new Set<ConfigListener>();
   private active: Presentation | null = null;
+  /** The `setLocale` value; null follows the browser's languages. */
+  private localeOverride: string | null = null;
   private started = false;
   private foregroundHandler: (() => void) | null = null;
   private onlineHandler: (() => void) | null = null;
@@ -367,6 +381,30 @@ export class MicroSurveysClient {
     this.api.recordEventCounts(this.eventCounter.drain(), { ...this.deviceContext(), sdkVersion: SDK_VERSION });
   }
 
+  // ── Language (API-CONTRACT §Languages) ───────────────────────────────────────
+
+  /** The language surveys are shown in when the app picks it itself (an in-app language setting):
+   *  a BCP 47 tag such as `"pt-BR"`. `null` (or blank) goes back to the browser's languages. Only
+   *  surveys with translations change; the rest show as written. A survey already on screen keeps
+   *  its language. */
+  setLocale(tag: string | null | undefined): void {
+    this.localeOverride = typeof tag === "string" && tag.trim() ? tag.trim() : null;
+  }
+
+  /** The user's languages, most preferred first: the `setLocale` value, else the browser's list. */
+  preferredLanguages(): string[] {
+    if (this.localeOverride) return [this.localeOverride];
+    if (typeof navigator === "undefined") return [];
+    const list = Array.isArray(navigator.languages) ? navigator.languages.filter((l) => typeof l === "string" && l) : [];
+    if (list.length > 0) return [...list];
+    return navigator.language ? [navigator.language] : [];
+  }
+
+  /** `survey` in the language picked for the current user (what the host should render). */
+  localize(survey: Survey): LocalizedSurvey {
+    return localizeSurvey(survey, this.preferredLanguages());
+  }
+
   // ── Config accessors (for inline rendering) ──────────────────────────────────
 
   getTheme(): ProjectTheme | null {
@@ -408,12 +446,21 @@ export class MicroSurveysClient {
   }
 
   private newPresentation(survey: Survey, trigger: Trigger | null, identity: Identity): Presentation {
-    return { survey, trigger, identity, impressionId: uuid(), presentedAt: new Date(), impression: null, closed: false };
+    // The user's languages are read once for this showing, so what's shown and what's reported agree.
+    const preferred = this.preferredLanguages();
+    const localized = localizeSurvey(survey, preferred);
+    const context = this.deviceContext(preferred);
+    if (localized.language) context.surveyLanguage = localized.language;
+    return {
+      survey, localized, context, trigger, identity,
+      impressionId: uuid(), presentedAt: new Date(), impression: null, closed: false,
+    };
   }
 
   private toActiveSurvey(p: Presentation): ActiveSurvey {
     return {
       survey: p.survey,
+      localized: p.localized,
       trigger: p.trigger,
       shown: () => this.markShown(p),
       close: (result?: SurveyResult | null) => {
@@ -436,7 +483,7 @@ export class MicroSurveysClient {
       endUserId: endUserIdOf(p.identity),
       shownAt: new Date(),
       dismissed: false,
-      context: this.deviceContext(),
+      context: p.context,
     };
     this.api.recordImpression(p.impression);
   }
@@ -467,7 +514,7 @@ export class MicroSurveysClient {
         endUserId: endUserIdOf(p.identity),
         shownAt: p.presentedAt,
         dismissed: result.dismissed,
-        context: this.deviceContext(),
+        context: p.context,
       };
       this.api.recordImpression(impression);
     } else if (result.dismissed) {
@@ -492,10 +539,19 @@ export class MicroSurveysClient {
     }
   }
 
-  /** Where this showing happened. Read at record time: the browser language can change. */
-  private deviceContext(): DeviceContext {
-    const locale = typeof navigator !== "undefined" ? navigator.language : undefined;
-    return { platform: this.platform, appVersion: this.appVersion, locale: locale || undefined };
+  /** Where this happens: platform, release and languages (`preferred`: the user's languages). */
+  private deviceContext(preferred: string[] = this.preferredLanguages()): DeviceContext {
+    const context: DeviceContext = { platform: this.platform, appVersion: this.appVersion, locale: preferred[0] || undefined };
+    const appLanguage = this.appLanguage();
+    if (appLanguage) context.appLanguage = appLanguage;
+    return context;
+  }
+
+  /** The language the page itself is in: the `setLocale` value, else `<html lang>`. */
+  private appLanguage(): string | undefined {
+    if (this.localeOverride) return normalizeLanguage(this.localeOverride) ?? undefined;
+    if (typeof document === "undefined") return undefined;
+    return normalizeLanguage(document.documentElement?.lang) ?? undefined;
   }
 }
 

@@ -7,26 +7,31 @@
 // shapes). Styling is entirely via the `.ms-*` classes + theme CSS variables.
 //
 
-import type { AnswerValue, Question } from "@microsurveysai/web-core";
+import { surveyLabels } from "@microsurveysai/web-core";
+import type { AnswerValue, Question, SurveyLabels } from "@microsurveysai/web-core";
 import type { CSSProperties } from "react";
 
 export interface QuestionInputProps {
   question: Question;
   value: AnswerValue | undefined;
   onChange: (value: AnswerValue) => void;
+  /** The card's words (screen-reader labels) in the survey's language. Default English. */
+  labels?: SurveyLabels;
 }
 
-export function QuestionInput({ question, value, onChange }: QuestionInputProps) {
+const DEFAULT_LABELS = surveyLabels(null);
+
+export function QuestionInput({ question, value, onChange, labels = DEFAULT_LABELS }: QuestionInputProps) {
   const cfg = question.config;
   switch (cfg.kind) {
     case "scale":
       return <ScaleInput min={cfg.min} max={cfg.max} minLabel={cfg.minLabel} maxLabel={cfg.maxLabel} value={numValue(value)} onPick={(n) => onChange({ value: n })} />;
     case "stars":
-      return <StarsInput count={cfg.count} value={numValue(value)} onPick={(n) => onChange({ value: n })} />;
+      return <StarsInput count={cfg.count} value={numValue(value)} labels={labels} onPick={(n) => onChange({ value: n })} />;
     case "emoji":
       return <EmojiInput options={cfg.options} value={strValue(value)} onPick={(v) => onChange({ value: v })} />;
     case "thumbs":
-      return <ThumbsInput value={strValue(value)} onPick={(v) => onChange({ value: v as "up" | "down" })} />;
+      return <ThumbsInput value={strValue(value)} labels={labels} onPick={(v) => onChange({ value: v as "up" | "down" })} />;
     case "singleChoice":
       return <ChoiceInput options={cfg.options} value={value && "choice" in value ? value.choice : undefined} onPick={(v) => onChange({ choice: v })} />;
     case "openText":
@@ -80,13 +85,13 @@ function ScaleInput({ min, max, minLabel, maxLabel, value, onPick }: { min: numb
 }
 
 // ── Stars ─────────────────────────────────────────────────────────────────────
-function StarsInput({ count, value, onPick }: { count: number; value: number | undefined; onPick: (n: number) => void }) {
+function StarsInput({ count, value, labels, onPick }: { count: number; value: number | undefined; labels: SurveyLabels; onPick: (n: number) => void }) {
   const stars: number[] = [];
   for (let i = 1; i <= count; i++) stars.push(i);
   return (
     <div className="ms-stars" role="group">
       {stars.map((n) => (
-        <button key={n} type="button" className={`ms-star${value !== undefined && n <= value ? " ms-on" : ""}`} aria-label={`${n} star${n > 1 ? "s" : ""}`} aria-pressed={value === n} onClick={() => onPick(n)}>
+        <button key={n} type="button" className={`ms-star${value !== undefined && n <= value ? " ms-on" : ""}`} aria-label={labels.text("rating", { n, max: count })} aria-pressed={value === n} onClick={() => onPick(n)}>
           ★
         </button>
       ))}
@@ -109,13 +114,13 @@ function EmojiInput({ options, value, onPick }: { options: { value: string; emoj
 }
 
 // ── Thumbs ────────────────────────────────────────────────────────────────────
-function ThumbsInput({ value, onPick }: { value: string | undefined; onPick: (v: string) => void }) {
+function ThumbsInput({ value, labels, onPick }: { value: string | undefined; labels: SurveyLabels; onPick: (v: string) => void }) {
   return (
     <div className="ms-thumbs" role="group">
-      <button type="button" className="ms-thumb" aria-label="Thumbs up" aria-pressed={value === "up"} onClick={() => onPick("up")}>
+      <button type="button" className="ms-thumb" aria-label={labels.text("thumbsUp")} aria-pressed={value === "up"} onClick={() => onPick("up")}>
         👍
       </button>
-      <button type="button" className="ms-thumb" aria-label="Thumbs down" aria-pressed={value === "down"} onClick={() => onPick("down")}>
+      <button type="button" className="ms-thumb" aria-label={labels.text("thumbsDown")} aria-pressed={value === "down"} onClick={() => onPick("down")}>
         👎
       </button>
     </div>

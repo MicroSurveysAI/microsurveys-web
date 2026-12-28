@@ -120,7 +120,8 @@ export function resolveTheme(theme: ProjectTheme | null | undefined): ResolvedTh
     "--ms-title-line-height": String(t.titleLineHeight ?? DEFAULTS.titleLineHeight),
     "--ms-title-letter-spacing": px(t.titleLetterSpacing ?? DEFAULTS.titleLetterSpacing),
     "--ms-font": fontFamily,
-    "--ms-align": t.alignment === "center" ? "center" : "left",
+    // "start" follows the card's direction: left in left-to-right languages, right in Arabic and Hebrew.
+    "--ms-align": t.alignment === "center" ? "center" : "start",
   } as CSSProperties;
 
   return { vars, googleFont };

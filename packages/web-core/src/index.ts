@@ -26,6 +26,11 @@ export type { DebugEntry } from "./debug";
 export type { Decision, DecisionReason } from "./triggerEngine";
 export { parseConfig, endUserIdOf, newTriggerRecord, newUserTriggerState } from "./types";
 export { thanksDurationMs, thanksMessage, DEFAULT_SUCCESS_MESSAGE } from "./thanks";
+export { localizeSurvey, surveyLabels, availableLanguages } from "./localize";
+export type { LocalizedSurvey, SurveyLabels } from "./localize";
+export { normalizeLanguage, matchLanguage } from "./locale";
+export { SHIPPED_LANGUAGES, RTL_LANGUAGES, SURVEY_STRINGS, labelLanguage, surveyString, isRtlLanguage } from "./strings";
+export type { SurveyStringKey } from "./strings";
 
 export type {
   Json,
@@ -39,6 +44,8 @@ export type {
   TriggerStep,
   Trigger,
   Survey,
+  SurveyTranslation,
+  QuestionTranslation,
   SuccessPace,
   SDKConfig,
   ProjectTheme,

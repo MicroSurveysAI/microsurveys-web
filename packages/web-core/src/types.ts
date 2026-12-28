@@ -104,6 +104,28 @@ export interface Survey {
    *  The engine skips a survey whose list is non-empty and excludes the client's
    *  platform. Explicit inline `<MicroSurvey>` embeds ignore this. */
   platforms?: string[] | null;
+  /** The language the survey is written in (BCP 47), when known. Sets the card's own words when no
+   *  translation is shown (API-CONTRACT §Languages). */
+  sourceLanguage?: string | null;
+  /** The survey's text in extra languages, keyed by BCP 47 tag; absent when there are none. */
+  translations?: Record<string, SurveyTranslation> | null;
+}
+
+/** One question's translated text. A missing field shows the source text. */
+export interface QuestionTranslation {
+  prompt?: string;
+  minLabel?: string;
+  maxLabel?: string;
+  placeholder?: string;
+  /** Option `value` → translated label. Values themselves never change. */
+  options?: Record<string, string>;
+}
+
+/** A survey's text in one extra language. */
+export interface SurveyTranslation {
+  successMessage?: string;
+  /** Keyed by question `id`. */
+  questions?: Record<string, QuestionTranslation>;
 }
 
 export interface SDKConfig {
@@ -168,6 +190,10 @@ export interface DeviceContext {
   appVersion?: string;
   osVersion?: string;
   locale?: string;
+  /** The language the host app itself runs in: the `setLocale` value, else `<html lang>`. */
+  appLanguage?: string;
+  /** Impressions and responses: the language the survey text was shown in. */
+  surveyLanguage?: string;
 }
 
 // ── Identity ─────────────────────────────────────────────────────────────────
@@ -349,6 +375,44 @@ function normalizeTrigger(raw: Record<string, unknown>): Trigger | null {
   };
 }
 
+/** Only the string values of an object (a malformed entry is dropped, not fatal). */
+function stringMap(v: unknown): Record<string, string> | undefined {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const out: Record<string, string> = {};
+  for (const [k, val] of Object.entries(v as Record<string, unknown>)) if (typeof val === "string") out[k] = val;
+  return out;
+}
+
+/** `translations`, parsed leniently: a language or field of the wrong shape is dropped instead of
+ *  failing the survey (which would stop it showing at all). */
+function normalizeTranslations(v: unknown): Record<string, SurveyTranslation> | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const out: Record<string, SurveyTranslation> = {};
+  for (const [lang, rawT] of Object.entries(v as Record<string, unknown>)) {
+    if (!rawT || typeof rawT !== "object" || Array.isArray(rawT)) continue;
+    const t = rawT as Record<string, unknown>;
+    const entry: SurveyTranslation = {};
+    if (typeof t.successMessage === "string") entry.successMessage = t.successMessage;
+    if (t.questions && typeof t.questions === "object" && !Array.isArray(t.questions)) {
+      const questions: Record<string, QuestionTranslation> = {};
+      for (const [qid, rawQ] of Object.entries(t.questions as Record<string, unknown>)) {
+        if (!rawQ || typeof rawQ !== "object" || Array.isArray(rawQ)) continue;
+        const q = rawQ as Record<string, unknown>;
+        const qt: QuestionTranslation = {};
+        for (const key of ["prompt", "minLabel", "maxLabel", "placeholder"] as const) {
+          if (typeof q[key] === "string") qt[key] = q[key] as string;
+        }
+        const options = stringMap(q.options);
+        if (options) qt.options = options;
+        questions[qid] = qt;
+      }
+      entry.questions = questions;
+    }
+    out[lang] = entry;
+  }
+  return out;
+}
+
 function normalizeSurvey(raw: Record<string, unknown>): Survey | null {
   const id = strOrUndef(raw.id);
   const name = strOrUndef(raw.name);
@@ -384,6 +448,8 @@ function normalizeSurvey(raw: Record<string, unknown>): Survey | null {
     successMessage: strOrUndef(raw.successMessage) ?? null,
     successPace: raw.successPace === "slow" || raw.successPace === "fast" ? raw.successPace : null,
     platforms: Array.isArray(raw.platforms) ? raw.platforms.filter((p): p is string => typeof p === "string") : null,
+    sourceLanguage: strOrUndef(raw.sourceLanguage) ?? null,
+    translations: normalizeTranslations(raw.translations),
   };
 }
 

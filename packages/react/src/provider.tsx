@@ -66,6 +66,8 @@ export function useMicroSurveys() {
       track: (name: string, properties?: Record<string, unknown>) => client?.track(name, properties),
       identify: (userId: string | null | undefined, properties?: Record<string, unknown>) => client?.identify(userId, properties),
       refresh: () => client?.refreshConfig(),
+      /** Show surveys in this language (an in-app language setting, e.g. "pt-BR"); null follows the browser. */
+      setLocale: (tag: string | null | undefined) => client?.setLocale(tag),
     }),
     [client],
   );
